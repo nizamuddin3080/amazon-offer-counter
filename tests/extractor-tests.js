@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const detector = require('../content/page-detector.js');
+
+function createMockDoc({ bodyText = '', anchors = [], selectors = {} } = {}) {
+  return {
+    body: { innerText: bodyText, textContent: bodyText },
+    location: { href: 'https://sellercentral.amazon.com/product-search/keywords/search?q=test' },
+    querySelector(sel) {
+      return selectors[sel] || null;
+    },
+    querySelectorAll(sel) {
+      if (sel === 'a') {
+        return anchors.map((a) => ({
+          textContent: a.text,
+          href: a.href,
+          parentElement: a.parentElement || null,
+          getAttribute(attr) {
+            return attr === 'href' ? a.href : null;
+          }
+        }));
+      }
+      return [];
+    }
+  };
+}
+
+// 1. Zero offers -> SUCCESS
+const zeroDoc = createMockDoc({
+  anchors: [{ text: '  0 Used & New Offers ', href: 'https://amazon.com/dp/194892083347?aod=1' }]
+});
+const zeroRes = detector.extractOffersFromDocument(zeroDoc);
+assert.equal(zeroRes.status, 'SUCCESS');
+assert.equal(zeroRes.lowestPrice, 'Not Available');
+assert.equal(zeroRes.offersText, '0 Used & New Offers');
+assert.equal(zeroRes.offerCount, 0);
+assert.equal(zeroRes.productUrl, 'https://amazon.com/dp/194892083347?aod=1');
+
+// 2. Multiple offers with relative href + Lowest Price -> SUCCESS
+const multiDoc = createMockDoc({
+  anchors: [{
+    text: '15 Used & New Offers',
+    href: '/dp/B09K1MDQYF?aod=1',
+    parentElement: {
+      ownerDocument: {
+        createTreeWalker: () => {
+          let done = false;
+          return {
+            nextNode: () => {
+              if (done) return null;
+              done = true;
+              return {
+                nodeValue: 'Lowest Price: $12.99',
+                parentElement: { textContent: 'Lowest Price: $12.99' }
+              };
+            }
+          };
+        }
+      },
+      parentElement: null
+    }
+  }]
+});
+const multiRes = detector.extractOffersFromDocument(multiDoc);
+assert.equal(multiRes.status, 'SUCCESS');
+assert.equal(multiRes.lowestPrice, '$12.99');
+assert.equal(multiRes.offerCount, 15);
+assert.equal(multiRes.productUrl, 'https://www.amazon.com/dp/B09K1MDQYF?aod=1');
+
+// 2b. Lowest Price: -- with 0 Used & New Offers
+const dashZeroDoc = createMockDoc({
+  anchors: [{
+    text: '0 Used & New Offers',
+    href: '/dp/B000000001?aod=1',
+    parentElement: {
+      ownerDocument: {
+        createTreeWalker: () => {
+          let done = false;
+          return {
+            nextNode: () => {
+              if (done) return null;
+              done = true;
+              return {
+                nodeValue: 'Lowest Price:',
+                parentElement: {
+                  textContent: 'Lowest Price:',
+                  nextElementSibling: { textContent: '--' }
+                }
+              };
+            }
+          };
+        }
+      },
+      parentElement: null
+    }
+  }]
+});
+const dashZeroRes = detector.extractOffersFromDocument(dashZeroDoc);
+assert.equal(dashZeroRes.status, 'SUCCESS');
+assert.equal(dashZeroRes.lowestPrice, '--');
+assert.equal(dashZeroRes.offerCount, 0);
+
+// 3. Login required -> BLOCKED
+const loginDoc = createMockDoc({
+  selectors: { 'input[type="password"][name="password"]': {} }
+});
+const loginRes = detector.extractOffersFromDocument(loginDoc, 'https://sellercentral.amazon.com/ap/signin');
+assert.equal(loginRes.status, 'BLOCKED');
+assert.equal(loginRes.error, 'Amazon Login Required');
+
+// 4. CAPTCHA -> BLOCKED
+const captchaDoc = createMockDoc({
+  selectors: { 'input#captchacharacters': {} }
+});
+const captchaRes = detector.extractOffersFromDocument(captchaDoc);
+assert.equal(captchaRes.status, 'BLOCKED');
+assert.equal(captchaRes.error, 'CAPTCHA Detected');
+
+// 5. Product Not Found -> FAILED (permanent)
+const notFoundDoc = createMockDoc({
+  bodyText: 'No results found for your search.'
+});
+const notFoundRes = detector.extractOffersFromDocument(notFoundDoc);
+assert.equal(notFoundRes.status, 'FAILED');
+assert.equal(notFoundRes.error, 'Product Not Found');
+assert.equal(notFoundRes.permanent, true);
+
+// 6. Shadow DOM host traversal for Lowest Price
+const shadowHost = {
+  ownerDocument: {
+    createTreeWalker: () => {
+      let done = false;
+      return {
+        nextNode: () => {
+          if (done) return null;
+          done = true;
+          return {
+            nodeValue: 'Lowest Price: $34.50',
+            parentElement: { textContent: 'Lowest Price: $34.50' }
+          };
+        }
+      };
+    }
+  },
+  parentElement: null
+};
+const shadowAnchor = {
+  parentElement: null,
+  getRootNode: () => ({ host: shadowHost })
+};
+assert.equal(detector.findLowestPriceForOffersAnchor(shadowAnchor), '$34.50');
+
+console.log('extractor-tests.js: ALL PASSED');

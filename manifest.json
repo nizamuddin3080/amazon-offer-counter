@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "Amazon Offer Counter",
+  "version": "1.0.0",
+  "description": "Bulk Amazon Seller Central Used & New Offers counter and product link extractor. 100% local, serverless, and privacy-first.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://sellercentral.amazon.com/*"
+  ],
+  "background": {
+    "service_worker": "background/service-worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "Amazon Offer Counter",
+    "default_icon": {
+      "16": "assets/icons/icon16.png",
+      "48": "assets/icons/icon48.png",
+      "128": "assets/icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "assets/icons/icon16.png",
+    "48": "assets/icons/icon48.png",
+    "128": "assets/icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://sellercentral.amazon.com/*"
+      ],
+      "js": [
+        "content/page-detector.js",
+        "content/amazon-extractor.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

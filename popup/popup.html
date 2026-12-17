@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Amazon Offer Counter</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <header class="popup-header">
+      <div class="brand">
+        <span class="brand-dot"></span>
+        <h1>Amazon Offer Counter</h1>
+      </div>
+      <span id="statusBadge" class="badge badge-idle">IDLE</span>
+    </header>
+
+    <div class="stats-grid">
+      <div class="stat-box">
+        <span class="stat-label">Total</span>
+        <span id="statTotal" class="stat-val">0</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Success</span>
+        <span id="statSuccess" class="stat-val text-success">0</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Failed</span>
+        <span id="statFailed" class="stat-val text-danger">0</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Offers</span>
+        <span id="statOffers" class="stat-val text-accent">0</span>
+      </div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-meta">
+        <span>Progress</span>
+        <span id="statPct">0%</span>
+      </div>
+      <div class="progress-track">
+        <div id="progressBar" class="progress-fill" style="width: 0%"></div>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="btnStart" class="btn btn-primary">Start</button>
+      <button id="btnPause" class="btn btn-secondary">Pause</button>
+      <button id="btnStop" class="btn btn-danger">Stop</button>
+    </div>
+
+    <button id="btnOpenDashboard" class="btn btn-outline full-width">Open Full Dashboard</button>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

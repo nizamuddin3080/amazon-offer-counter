@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Amazon Offer Counter — Dashboard</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <div class="app-layout">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <span class="brand-logo">AOC</span>
+        <div>
+          <div class="brand-title">Amazon Offer</div>
+          <div class="brand-sub">Counter v1.0</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-section="dashboard">Dashboard</button>
+        <button class="nav-item" data-section="inputs">Input Manager</button>
+        <button class="nav-item" data-section="processing">Live Processing</button>
+        <button class="nav-item" data-section="results">Results</button>
+        <button class="nav-item" data-section="settings">Settings</button>
+        <button class="nav-item" data-section="logs">Activity Log</button>
+        <button class="nav-item" data-section="upc-extractor">EBAY PRODUCT DATA EXTRACTOR</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="status-pill">
+          <span class="status-dot" id="sidebarStatusDot"></span>
+          <span id="sidebarStatusText">IDLE</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <header class="topbar">
+        <h2 id="pageTitle">Dashboard</h2>
+        <div class="topbar-actions">
+          <button id="themeToggle" class="btn btn-outline" title="Toggle Dark/Light Theme">
+            Toggle Theme
+          </button>
+        </div>
+      </header>
+
+      <div id="blockBanner" class="alert-banner hidden">
+        <span id="blockBannerText">Processing paused: Security challenge or login required.</span>
+        <button id="btnResumeFromBanner" class="btn btn-primary btn-sm">Resume</button>
+      </div>
+
+      <main class="content-area">
+        <!-- A. DASHBOARD -->
+        <section id="sec-dashboard" class="section active">
+          <div class="cards-grid">
+            <div class="card stat-card"><span class="card-label">Total Inputs</span><span id="dTotal" class="card-val">0</span></div>
+            <div class="card stat-card"><span class="card-label">Pending</span><span id="dPending" class="card-val">0</span></div>
+            <div class="card stat-card"><span class="card-label">Processing</span><span id="dProcessing" class="card-val text-accent">0</span></div>
+            <div class="card stat-card"><span class="card-label">Successful</span><span id="dSuccess" class="card-val text-success">0</span></div>
+            <div class="card stat-card"><span class="card-label">Failed</span><span id="dFailed" class="card-val text-danger">0</span></div>
+            <div class="card stat-card"><span class="card-label">Completed %</span><span id="dPct" class="card-val">0%</span></div>
+            <div class="card stat-card"><span class="card-label">Total Offers Found</span><span id="dOffers" class="card-val text-accent">0</span></div>
+          </div>
+
+          <div class="card progress-card">
+            <div class="card-header">
+              <h3>Overall Progress</h3>
+              <span id="dProgressLabel">0 / 0 completed</span>
+            </div>
+            <div class="progress-track lg">
+              <div id="dProgressBar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- B. INPUT MANAGER -->
+        <section id="sec-inputs" class="section">
+          <div class="card">
+            <div class="card-header">
+              <h3>Bulk Input Manager</h3>
+              <div class="btn-group">
+                <label class="btn btn-secondary file-btn">
+                  Import TXT
+                  <input type="file" id="txtFileInput" accept=".txt,.csv" hidden>
+                </label>
+                <button id="btnClearInputArea" class="btn btn-outline">Clear Textarea</button>
+              </div>
+            </div>
+
+            <p class="help-text">Paste ASINs, UPCs, EANs, ISBNs, or keywords (one per line). Empty lines are removed and whitespace is trimmed.</p>
+
+            <textarea id="bulkInputArea" class="bulk-textarea" placeholder="B09K1MDQYF&#10;194892083347&#10;194891254571"></textarea>
+
+            <div class="input-meta-bar">
+              <span>Valid Inputs: <strong id="metaValidCount">0</strong></span>
+              <span>Duplicates Detected: <strong id="metaDupCount">0</strong></span>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="chkRemoveDuplicates">
+                Remove duplicates
+              </label>
+            </div>
+
+            <div class="btn-group mt-12">
+              <button id="btnAddToQueue" class="btn btn-primary">Add to Queue</button>
+              <button id="btnReplaceQueue" class="btn btn-secondary">Replace Queue</button>
+              <button id="btnClearQueue" class="btn btn-danger">Clear Entire Queue</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- D. LIVE PROCESSING -->
+        <section id="sec-processing" class="section">
+          <div class="card">
+            <div class="card-header">
+              <h3>Processing Controls</h3>
+              <div class="btn-group">
+                <button id="pBtnStart" class="btn btn-primary">START</button>
+                <button id="pBtnPause" class="btn btn-secondary">PAUSE</button>
+                <button id="pBtnResume" class="btn btn-primary">RESUME</button>
+                <button id="pBtnStop" class="btn btn-danger">STOP</button>
+                <button id="pBtnRetryFailed" class="btn btn-outline">RETRY FAILED</button>
+              </div>
+            </div>
+
+            <div class="cards-grid compact">
+              <div class="stat-mini"><span>Total</span><strong id="pTotal">0</strong></div>
+              <div class="stat-mini"><span>Completed</span><strong id="pCompleted">0</strong></div>
+              <div class="stat-mini"><span>Remaining</span><strong id="pRemaining">0</strong></div>
+              <div class="stat-mini"><span>Active Tabs</span><strong id="pActive">0</strong></div>
+              <div class="stat-mini"><span>Success</span><strong id="pSuccess" class="text-success">0</strong></div>
+              <div class="stat-mini"><span>Failed</span><strong id="pFailed" class="text-danger">0</strong></div>
+              <div class="stat-mini"><span>Progress</span><strong id="pPct">0%</strong></div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="card">
+              <h3>Currently Processing Tabs</h3>
+              <div id="activeTabsList" class="active-tabs-list">
+                <div class="empty-state">No active tabs.</div>
+              </div>
+            </div>
+            <div class="card">
+              <h3>Live Activity</h3>
+              <div id="liveLogFeed" class="live-log-feed">
+                <div class="empty-state">Waiting for activity...</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- E. RESULTS -->
+        <section id="sec-results" class="section">
+          <div class="card">
+            <div class="results-toolbar">
+              <div class="toolbar-left">
+                <input type="text" id="resSearch" class="input-field" placeholder="Search input, offers, or error...">
+                <select id="resFilter" class="input-field">
+                  <option value="all">All Statuses</option>
+                  <option value="success">Success</option>
+                  <option value="failed">Failed</option>
+                  <option value="pending">Pending</option>
+                </select>
+                <select id="resSort" class="input-field">
+                  <option value="sl_asc">Original Order (SL)</option>
+                  <option value="input_asc">Input (A-Z)</option>
+                  <option value="offers_desc">Offer Count (High-Low)</option>
+                  <option value="offers_asc">Offer Count (Low-High)</option>
+                </select>
+              </div>
+              <div class="toolbar-right btn-group">
+                <button id="btnCopyAll" class="btn btn-outline btn-sm">Copy All</button>
+                <button id="btnCopySelected" class="btn btn-outline btn-sm">Copy Selected</button>
+                <button id="btnExportCsv" class="btn btn-primary btn-sm">Export CSV</button>
+                <button id="btnExportSuccess" class="btn btn-secondary btn-sm">Export Success</button>
+                <button id="btnExportFailed" class="btn btn-secondary btn-sm">Export Failed</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" id="chkSelectAll"></th>
+                    <th>SL</th>
+                    <th>Original Input</th>
+                    <th>Status</th>
+                    <th>Lowest Price</th>
+                    <th>Used &amp; New Offers</th>
+                    <th>Open Link</th>
+                    <th>Error / Details</th>
+                  </tr>
+                </thead>
+                <tbody id="resultsTableBody"></tbody>
+              </table>
+            </div>
+
+            <div class="pagination-bar">
+              <span id="paginationInfo">Showing 0–0 of 0</span>
+              <div class="btn-group">
+                <button id="btnPrevPage" class="btn btn-outline btn-sm">Prev</button>
+                <button id="btnNextPage" class="btn btn-outline btn-sm">Next</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- C. SETTINGS -->
+        <section id="sec-settings" class="section">
+          <div class="card settings-card">
+            <h3>Processing Settings</h3>
+            <div class="settings-grid">
+              <label class="setting-row">
+                <span>Concurrent Tabs (1–10)</span>
+                <input type="number" id="setConcurrentTabs" min="1" max="10" value="3" class="input-field sm">
+              </label>
+              <label class="setting-row">
+                <span>Page Load Timeout (seconds)</span>
+                <input type="number" id="setTimeoutSec" min="10" max="120" value="30" class="input-field sm">
+              </label>
+              <label class="setting-row">
+                <span>Maximum Retry Attempts</span>
+                <input type="number" id="setMaxRetries" min="0" max="10" value="2" class="input-field sm">
+              </label>
+              <label class="setting-row">
+                <span>Automatically close processed tabs</span>
+                <input type="checkbox" id="setAutoClose" checked>
+              </label>
+              <label class="setting-row">
+                <span>Automatically start next batch</span>
+                <input type="checkbox" id="setAutoNext" checked>
+              </label>
+              <label class="setting-row">
+                <span>Save progress automatically</span>
+                <input type="checkbox" id="setSaveAuto" checked>
+              </label>
+              <label class="setting-row">
+                <span>Resume interrupted queue</span>
+                <input type="checkbox" id="setResumeInterrupted" checked>
+              </label>
+              <label class="setting-row">
+                <span>Preserve completed results</span>
+                <input type="checkbox" id="setPreserveCompleted" checked>
+              </label>
+              <label class="setting-row">
+                <span>Retry failed inputs</span>
+                <input type="checkbox" id="setRetryFailed" checked>
+              </label>
+            </div>
+            <div class="mt-12">
+              <button id="btnSaveSettings" class="btn btn-primary">Save Settings</button>
+              <span id="settingsSavedMsg" class="save-msg hidden">Saved!</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- F. ACTIVITY LOG -->
+        <section id="sec-logs" class="section">
+          <div class="card">
+            <div class="card-header">
+              <h3>Activity Log</h3>
+              <button id="btnClearLogs" class="btn btn-outline btn-sm">Clear Logs</button>
+            </div>
+            <div id="fullLogContainer" class="full-log-list">
+              <div class="empty-state">No logs recorded yet.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- G. EBAY PRODUCT DATA EXTRACTOR (OFFLINE) -->
+        <section id="sec-upc-extractor" class="section">
+          <div class="card">
+            <div class="card-header">
+              <h3>EBAY PRODUCT DATA EXTRACTOR</h3>
+              <div class="btn-group">
+                <button id="upcBtnPaste" class="btn btn-secondary">Paste from Clipboard</button>
+                <label class="btn btn-secondary file-btn">
+                  Import TXT
+                  <input type="file" id="upcTxtFileInput" accept=".txt,.csv" hidden>
+                </label>
+                <button id="upcBtnClearInput" class="btn btn-outline">Clear Input</button>
+              </div>
+            </div>
+
+            <p class="help-text">Paste copied eBay product page text. Extracts UPC, Title, Price, and Shipping Cost locally in original serial order.</p>
+
+            <textarea id="upcInputArea" class="bulk-textarea" placeholder="Paste copied eBay product page text here..."></textarea>
+
+            <div class="input-meta-bar">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="upcChkRemoveDuplicates" checked>
+                Remove Duplicate UPCs
+              </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="upcChkAppendResults">
+                Add to Existing Results
+              </label>
+            </div>
+
+            <div class="btn-group mt-12">
+              <button id="upcBtnExtract" class="btn btn-primary">Extract Product Data</button>
+            </div>
+          </div>
+
+          <div class="cards-grid">
+            <div class="card stat-card"><span class="card-label">Total Products</span><span id="upcStatTotal" class="card-val">0</span></div>
+            <div class="card stat-card"><span class="card-label">Successful</span><span id="upcStatValid" class="card-val text-success">0</span></div>
+            <div class="card stat-card"><span class="card-label">Incomplete</span><span id="upcStatInvalid" class="card-val text-danger">0</span></div>
+            <div class="card stat-card"><span class="card-label">Duplicate UPCs</span><span id="upcStatDuplicates" class="card-val text-accent">0</span></div>
+          </div>
+
+          <div class="card">
+            <div class="results-toolbar">
+              <div class="toolbar-left">
+                <input type="text" id="upcSearch" class="input-field" placeholder="Search UPC, title, price, or shipping...">
+                <select id="upcFilter" class="input-field">
+                  <option value="all">All Statuses</option>
+                  <option value="SUCCESS">Success</option>
+                  <option value="Incomplete">Incomplete</option>
+                </select>
+                <select id="upcSort" class="input-field">
+                  <option value="sl_asc">Original Order (SL)</option>
+                  <option value="title_asc">Title (A-Z)</option>
+                  <option value="price_asc">Price (Low-High)</option>
+                </select>
+              </div>
+              <div class="toolbar-right btn-group">
+                <button id="upcBtnCopyAll" class="btn btn-outline btn-sm">Copy All</button>
+                <button id="upcBtnCopySelected" class="btn btn-outline btn-sm">Copy Selected</button>
+                <button id="upcBtnCopyUpcsOnly" class="btn btn-outline btn-sm">Copy UPCs Only</button>
+                <button id="upcBtnExportTxt" class="btn btn-secondary btn-sm">Export TXT</button>
+                <button id="upcBtnExportCsv" class="btn btn-primary btn-sm">Export CSV</button>
+                <button id="upcBtnClearResults" class="btn btn-danger btn-sm">Clear Results</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th><input type="checkbox" id="upcChkSelectAll"></th>
+                    <th>SL</th>
+                    <th>UPC</th>
+                    <th>Title</th>
+                    <th>Price</th>
+                    <th>Shipping Cost</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="upcResultsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="dashboard.js"></script>
+  <script type="module" src="upc-extractor-ui.js"></script>
+</body>
+</html>

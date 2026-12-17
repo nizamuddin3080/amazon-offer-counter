@@ -1,0 +1,394 @@
+/**
+ * Batch Tab Management Engine.
+ * Enforces concurrency limits, tracks extension-managed tabs in chrome.storage.local,
+ * handles timeouts via chrome.alarms, and ensures out-of-order completion preserves queue order.
+ */
+
+import { buildSearchUrl } from '../scripts/utils.js';
+import {
+  getQueue,
+  getSettings,
+  getProcessingState,
+  mutateQueue,
+  mutateProcessingState,
+  appendLog
+} from '../scripts/storage.js';
+import { claimNextPendingItem, updateQueueItem } from './queue-manager.js';
+
+const ALARM_PREFIX = 'aoc_timeout_';
+let schedulingActive = false;
+let rescheduleRequested = false;
+
+/**
+ * Mark queue completed if running with no pending items and no active tabs.
+ */
+async function checkAndMarkCompleted() {
+  const [state, queue] = await Promise.all([getProcessingState(), getQueue()]);
+  if (state.status !== 'running') return false;
+
+  const hasPendingOrProcessing = queue.some((i) => i.status === 'pending' || i.status === 'processing');
+  const hasActive = Object.keys(state.activeTabs || {}).length > 0;
+
+  if (!hasPendingOrProcessing && !hasActive) {
+    const marked = await mutateProcessingState((latest) => {
+      if (latest.status !== 'running' || Object.keys(latest.activeTabs || {}).length > 0) {
+        return { save: false, result: false };
+      }
+      latest.status = 'completed';
+      latest.stoppedAt = Date.now();
+      return { state: latest, result: true };
+    });
+    if (marked) {
+      await appendLog({ level: 'success', message: 'All queued inputs have been processed.' });
+    }
+    return marked;
+  }
+  return false;
+}
+
+/**
+ * Schedule up to `concurrentTabs` pending items if state is 'running'.
+ * Coalesces concurrent scheduling requests so freed slots are never stranded.
+ */
+export async function scheduleNextTabs() {
+  if (schedulingActive) {
+    rescheduleRequested = true;
+    return;
+  }
+  schedulingActive = true;
+
+  try {
+    do {
+      rescheduleRequested = false;
+
+      const [state, settings] = await Promise.all([getProcessingState(), getSettings()]);
+      if (state.status !== 'running') break;
+
+      const activeCount = Object.keys(state.activeTabs || {}).length;
+      let availableSlots = settings.concurrentTabs - activeCount;
+
+      while (availableSlots > 0) {
+        // Re-check status before each launch in case user paused/stopped mid-batch
+        const currentState = await getProcessingState();
+        if (currentState.status !== 'running') break;
+
+        const nextItem = await claimNextPendingItem();
+        if (!nextItem) break;
+
+        await launchTabForItem(nextItem, settings);
+        availableSlots--;
+      }
+
+      await checkAndMarkCompleted();
+    } while (rescheduleRequested);
+  } finally {
+    schedulingActive = false;
+  }
+}
+
+/**
+ * Open a single managed tab for an already-claimed queue item.
+ */
+async function launchTabForItem(item, settings) {
+  const url = buildSearchUrl(item.input);
+  await appendLog({ level: 'info', input: item.input, message: 'Input started. Creating tab...' });
+
+  try {
+    const tab = await chrome.tabs.create({ url, active: false });
+
+    const registered = await mutateProcessingState((state) => {
+      if (state.status !== 'running') {
+        return { save: false, result: false };
+      }
+      state.activeTabs[tab.id] = {
+        itemId: item.id,
+        input: item.input,
+        statusText: 'Loading Seller Central page...',
+        startedAt: Date.now(),
+        extractionStarted: false
+      };
+      return { state, result: true };
+    });
+
+    if (!registered) {
+      // Queue was stopped/paused/cleared while chrome.tabs.create was in flight
+      await updateQueueItem(item.id, { status: 'pending', error: '' });
+      await safeCloseTab(tab.id);
+      return;
+    }
+
+    // Set a hard fallback timeout alarm for this tab
+    const timeoutMinutes = Math.max(0.5, (settings.pageLoadTimeoutSec || 30) / 60);
+    await chrome.alarms.create(`${ALARM_PREFIX}${tab.id}`, { delayInMinutes: timeoutMinutes });
+
+    await appendLog({ level: 'info', input: item.input, message: `Tab #${tab.id} created.` });
+  } catch (err) {
+    await updateQueueItem(item.id, {
+      status: 'failed',
+      error: `Failed to create tab: ${err?.message || 'Unknown error'}`
+    });
+    await appendLog({
+      level: 'error',
+      input: item.input,
+      message: `Tab creation failed: ${err?.message || 'Unknown error'}`
+    });
+  }
+}
+
+/**
+ * Update the live status text for an active tab atomically.
+ */
+export async function updateActiveTabStatus(tabId, statusText) {
+  await mutateProcessingState((state) => {
+    if (!state.activeTabs[tabId]) {
+      return { save: false };
+    }
+    state.activeTabs[tabId] = {
+      ...state.activeTabs[tabId],
+      statusText
+    };
+    return { state };
+  });
+}
+
+/**
+ * Atomically claim extraction startup for a managed tab so repeated tabs.onUpdated
+ * events on the same tab do not launch duplicate content-script extractions.
+ */
+export async function markTabExtractionStarted(tabId) {
+  return mutateProcessingState((state) => {
+    const tabInfo = state.activeTabs[tabId];
+    if (!tabInfo || tabInfo.extractionStarted) {
+      return { save: false, result: null };
+    }
+    const updatedInfo = {
+      ...tabInfo,
+      extractionStarted: true,
+      statusText: 'Extracting offers...'
+    };
+    state.activeTabs[tabId] = updatedInfo;
+    return { state, result: updatedInfo };
+  });
+}
+
+/**
+ * Handle extraction result from a managed tab.
+ */
+export async function handleTabExtractionResult(tabId, result) {
+  const isBlocked = result?.status === 'BLOCKED';
+  const blockReason = result?.error || 'Amazon Login or CAPTCHA required';
+
+  // Atomically claim & remove this tab from activeTabs first so concurrent events
+  // (timeout, onRemoved, duplicate messages) cannot double-process it.
+  const claim = await mutateProcessingState((state) => {
+    const tabInfo = state.activeTabs[tabId];
+    if (!tabInfo) {
+      return { save: false, result: null };
+    }
+    delete state.activeTabs[tabId];
+    if (isBlocked) {
+      state.status = 'blocked';
+      state.blockReason = blockReason;
+    }
+    return { state, result: { tabInfo, statusAfter: state.status } };
+  });
+
+  if (!claim) return; // Not a managed tab or already processed
+  const { tabInfo } = claim;
+
+  await chrome.alarms.clear(`${ALARM_PREFIX}${tabId}`);
+  const settings = await getSettings();
+
+  if (isBlocked) {
+    // Login required or CAPTCHA: re-queue item to pending so Resume automatically retries it,
+    // and leave the tab open so the user can sign in or solve the challenge.
+    await updateQueueItem(tabInfo.itemId, {
+      status: 'pending',
+      error: result.error || 'Security challenge or login required'
+    });
+    await appendLog({
+      level: 'error',
+      input: tabInfo.input,
+      message: `Processing paused: ${blockReason}`
+    });
+    return;
+  }
+
+  if (result?.status === 'SUCCESS') {
+    await updateQueueItem(tabInfo.itemId, {
+      status: 'success',
+      lowestPrice: result.lowestPrice !== undefined ? result.lowestPrice : 'Not Available',
+      offersText: result.offersText,
+      offerCount: result.offerCount,
+      productUrl: result.productUrl || '',
+      error: ''
+    });
+    await appendLog({
+      level: 'success',
+      input: tabInfo.input,
+      message: `Extracted: ${result.offersText}`
+    });
+  } else {
+    const isPermanent = result?.permanent === true;
+    const errMsg = result?.error || 'Extraction failed';
+    let retried = false;
+    let nextRetryNum = 0;
+
+    await updateQueueItem(tabInfo.itemId, (item) => {
+      const currentRetries = item.retries || 0;
+      if (!isPermanent && settings.retryFailed && currentRetries < settings.maxRetries) {
+        retried = true;
+        nextRetryNum = currentRetries + 1;
+        return {
+          status: 'pending',
+          retries: nextRetryNum,
+          error: errMsg
+        };
+      }
+      return {
+        status: 'failed',
+        error: errMsg
+      };
+    });
+
+    if (retried) {
+      await appendLog({
+        level: 'warn',
+        input: tabInfo.input,
+        message: `Retry ${nextRetryNum}/${settings.maxRetries}: ${errMsg}`
+      });
+    } else {
+      await appendLog({
+        level: 'error',
+        input: tabInfo.input,
+        message: `Failed: ${errMsg}`
+      });
+    }
+  }
+
+  if (settings.autoCloseTabs) {
+    await safeCloseTab(tabId, tabInfo.input);
+  }
+
+  const latestState = await getProcessingState();
+  if (latestState.status === 'running') {
+    if (settings.autoStartNextBatch) {
+      await scheduleNextTabs();
+    } else {
+      await checkAndMarkCompleted();
+    }
+  }
+}
+
+/**
+ * Handle tab timeout alarm.
+ */
+export async function handleTabTimeout(alarmName) {
+  if (!alarmName || !alarmName.startsWith(ALARM_PREFIX)) return;
+  const tabId = Number(alarmName.slice(ALARM_PREFIX.length));
+  if (Number.isNaN(tabId)) return;
+
+  const state = await getProcessingState();
+  if (!state.activeTabs?.[tabId]) return;
+
+  await handleTabExtractionResult(tabId, {
+    status: 'FAILED',
+    error: 'Page Load Timeout',
+    permanent: false
+  });
+}
+
+/**
+ * Handle unexpected tab closure by user or browser.
+ */
+export async function handleManagedTabRemoved(tabId) {
+  const removed = await mutateProcessingState((state) => {
+    const tabInfo = state.activeTabs[tabId];
+    if (!tabInfo) return { save: false, result: null };
+    delete state.activeTabs[tabId];
+    return { state, result: { tabInfo, status: state.status } };
+  });
+
+  if (!removed) return;
+  const { tabInfo, status } = removed;
+
+  await chrome.alarms.clear(`${ALARM_PREFIX}${tabId}`);
+  await updateQueueItem(tabInfo.itemId, {
+    status: 'failed',
+    error: 'Tab Closed Unexpectedly'
+  });
+  await appendLog({
+    level: 'warn',
+    input: tabInfo.input,
+    message: 'Managed tab was closed unexpectedly.'
+  });
+
+  const settings = await getSettings();
+  if (status === 'running') {
+    if (settings.autoStartNextBatch) {
+      await scheduleNextTabs();
+    } else {
+      await checkAndMarkCompleted();
+    }
+  }
+}
+
+/**
+ * Safely close a managed tab.
+ */
+export async function safeCloseTab(tabId, inputLabel = '') {
+  try {
+    await chrome.tabs.remove(tabId);
+    if (inputLabel) {
+      await appendLog({ level: 'info', input: inputLabel, message: `Tab #${tabId} closed.` });
+    }
+  } catch {
+    // Tab may already be closed
+  }
+}
+
+/**
+ * Close all currently managed tabs (used on STOP and CLEAR QUEUE).
+ * Clears activeTabs atomically BEFORE closing tabs so onRemoved does not mark items as failed.
+ */
+export async function closeAllManagedTabs({ resetQueueItems = true } = {}) {
+  const entries = await mutateProcessingState((state) => {
+    const list = Object.entries(state.activeTabs || {}).map(([idStr, info]) => ({
+      tabId: Number(idStr),
+      info
+    }));
+    state.activeTabs = {};
+    return { state, save: list.length > 0, result: list };
+  });
+
+  if (!entries || entries.length === 0) return;
+
+  if (resetQueueItems) {
+    const stoppedItemIds = new Set(entries.map((e) => e.info?.itemId).filter(Boolean));
+    if (stoppedItemIds.size > 0) {
+      await mutateQueue((queue) => {
+        let changed = false;
+        const updated = queue.map((item) => {
+          if (stoppedItemIds.has(item.id) && item.status === 'processing') {
+            changed = true;
+            return {
+              ...item,
+              status: 'pending',
+              error: 'Stopped by user',
+              updatedAt: Date.now()
+            };
+          }
+          return item;
+        });
+        return { queue: updated, save: changed };
+      });
+    }
+  }
+
+  await Promise.allSettled(
+    entries.map(async ({ tabId, info }) => {
+      await chrome.alarms.clear(`${ALARM_PREFIX}${tabId}`);
+      await safeCloseTab(tabId, info?.input || '');
+    })
+  );
+}
