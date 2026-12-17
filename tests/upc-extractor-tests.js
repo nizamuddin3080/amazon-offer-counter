@@ -326,6 +326,603 @@ assert.deepEqual(combinedRes.items[1], {
   status: 'SUCCESS'
 });
 
+// 2g. Full 14-item real eBay copy-paste with gallery "Image X of Y" lines, standalone Brand line ("ECCO"),
+// multi-line footer metadata (Quantity/Sold/Delivery/Return/Brand/MPN/UPC/Model/Start/Edit), and seller line
+const realEcco14Sample = `
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Nude Bow EU 41 Women's 10 - 10.5 US Image 1 of 4
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Nude Bow EU 41 Women's 10 - 10.5 US Image 2 of 4
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Nude Bow EU 41 Women's 10 - 10.5 US Image 3 of 4
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Nude Bow EU 41 Women's 10 - 10.5 US Image 4 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Nude Bow EU 41 Women's 10 - 10.5 US
+ECCO
+Brand New
+$51.95
+$ 61.12 - 0%
+$ 79.45 - 30%
+$ 91.68 - 50%
+$ 122.24 - 100%
+$49.35 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 20h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+1
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194891719834Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Ballet Flat Pure Cashmere Bow EU 40 Women's 9 - 9.5  Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Ballet Flat Pure Cashmere Bow EU 40 Women's 9 - 9.5
+ECCO
+Brand New
+$54.95
+$ 64.65 - 0%
+$ 84.04 - 30%
+$ 96.97 - 50%
+$ 129.29 - 100%
+$52.20 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 20h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+1
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194892179392Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Dark Clay Bow EU 40 Women's 9 - 9.5  Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Dark Clay Bow EU 40 Women's 9 - 9.5
+ECCO
+Brand New
+$64.95
+$ 76.41 - 0%
+$ 99.34 - 30%
+$ 114.62 - 50%
+$ 152.82 - 100%
+$61.70 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 20h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+1
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194892037845Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Night Sky Bow EU 39 Women's 8 - 8.5 Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Night Sky Bow EU 39 Women's 8 - 8.5
+ECCO
+Brand New
+$58.95
+$ 69.35 - 0%
+$ 90.16 - 30%
+$ 104.03 - 50%
+$ 138.71 - 100%
+$56.00 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 20h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+2
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+825840853131Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Night Sky Bow EU 41 Womens 10 - 10.5 Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Night Sky Bow EU 41 Womens 10 - 10.5
+ECCO
+Brand New
+$58.95
+$ 69.35 - 0%
+$ 90.16 - 30%
+$ 104.03 - 50%
+$ 138.71 - 100%
+$56.00 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 21h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+1
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+825840853155Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Marine Blue EU 41 Women's 10 - 10.5 Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Marine Blue EU 41 Women's 10 - 10.5
+ECCO
+Brand New
+$58.95
+$ 69.35 - 0%
+$ 90.16 - 30%
+$ 104.03 - 50%
+$ 138.71 - 100%
+$56.00 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 21h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+1
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194891839372Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Marine Blue EU 40 Women's 9 - 9.5 US Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Marine Blue EU 40 Women's 9 - 9.5 US
+ECCO
+Brand New
+$58.95
+$ 69.35 - 0%
+$ 90.16 - 30%
+$ 104.03 - 50%
+$ 138.71 - 100%
+$56.00 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 21h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+3
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194891839365Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+Edit:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Camel Tan Bow EU 42 Womens 11 - 11.5 Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Camel Tan Bow EU 42 Womens 11 - 11.5
+ECCO
+Brand New
+$54.95
+$ 64.65 - 0%
+$ 84.04 - 30%
+$ 96.97 - 50%
+$ 129.29 - 100%
+$52.20 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 22h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+1
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194892038026Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Camel Brown Bow EU 39 Womens 8 - 8.5 Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Camel Brown Bow EU 39 Womens 8 - 8.5
+ECCO
+Brand New
+$54.95
+$ 64.65 - 0%
+$ 84.04 - 30%
+$ 96.97 - 50%
+$ 129.29 - 100%
+$52.20 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 22h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+3
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194892037999Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+Edit:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Camel Brown Bow EU 36 Womens 5 - 5.5 Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Camel Brown Bow EU 36 Womens 5 - 5.5
+ECCO
+Brand New
+$54.95
+$ 64.65 - 0%
+$ 84.04 - 30%
+$ 96.97 - 50%
+$ 129.29 - 100%
+$52.20 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 22h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+2
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194892037968Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Camel Brown Bow EU 40 Womens 9 - 9.5 Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Camel Brown Bow EU 40 Womens 9 - 9.5
+ECCO
+Brand New
+$54.95
+$ 64.65 - 0%
+$ 84.04 - 30%
+$ 96.97 - 50%
+$ 129.29 - 100%
+$52.20 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 22h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+2
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194892038002Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+Edit:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Black Bow EU 38 Women's  7 - 7.5 US Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Black Bow EU 38 Women's 7 - 7.5 US
+ECCO
+Brand New
+$58.95
+$ 69.35 - 0%
+$ 90.16 - 30%
+$ 104.03 - 50%
+$ 138.71 - 100%
+$56.00 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 22h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+1
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194892038149Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Black Bow EU 42 Women's 11 - 11.5 US Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Black Bow EU 42 Women's 11 - 11.5 US
+ECCO
+Brand New
+$58.95
+$ 69.35 - 0%
+$ 90.16 - 30%
+$ 104.03 - 50%
+$ 138.71 - 100%
+$56.00 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 22h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+1
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+194892038187Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Black Bow EU 41 Women's 10 - 10.5 US Image 1 of 4
+
+ECCO Touch Ballerina 2.0 Margot Ballet Flat Black Bow EU 41 Women's 10 - 10.5 US
+ECCO
+Brand New
+$58.95
+$ 69.35 - 0%
+$ 90.16 - 30%
+$ 104.03 - 50%
+$ 138.71 - 100%
+$56.00 with coupon
+Buy It Now
++$9.95 delivery
+Located in United States
+Listed 23h ago
+Search on Amazon
+Search on Walmart
+Search on AliExpress
+Quantity:
+4
+Sold:
+-
+[history]
+Delivery:
+Mon, Dec 21 and Mon, Dec 28
+Return:
+30 days returns
+Brand:
+ECCOSubmit
+MPN:
+271713Submit
+UPC:
+825840503210Submit
+Model:
+ECCO MargotSubmit
+Start:
+2026-12-16
+urashoein29 99.9% positive (6K)
+`;
+
+const eccoRes = extractEbayProductsFromText(realEcco14Sample);
+assert.equal(eccoRes.items.length, 14);
+assert.equal(eccoRes.successCount, 14);
+assert.equal(eccoRes.incompleteCount, 0);
+assert.deepEqual(eccoRes.items[0], {
+  sl: 1,
+  upc: '194891719834',
+  title: "ECCO Touch Ballerina 2.0 Margot Ballet Flat Nude Bow EU 41 Women's 10 - 10.5 US",
+  price: '$51.95',
+  shipping: '$9.95',
+  status: 'SUCCESS'
+});
+assert.deepEqual(eccoRes.items[12], {
+  sl: 13,
+  upc: '194892038187',
+  title: "ECCO Touch Ballerina 2.0 Margot Ballet Flat Black Bow EU 42 Women's 11 - 11.5 US",
+  price: '$58.95',
+  shipping: '$9.95',
+  status: 'SUCCESS'
+});
+assert.deepEqual(eccoRes.items[13], {
+  sl: 14,
+  upc: '825840503210',
+  title: "ECCO Touch Ballerina 2.0 Margot Ballet Flat Black Bow EU 41 Women's 10 - 10.5 US",
+  price: '$58.95',
+  shipping: '$9.95',
+  status: 'SUCCESS'
+});
+
+// 2h. Brand line without gallery Image alt lines & empty MPN before UPC
+const brandLineNoImageSample = `
+Air Jordan 1 Retro High OG Chicago Men's Size 10
+Nike
+Brand New
+$249.99
++$14.95 delivery
+MPN:
+UPC:
+194500123456Submit
+`;
+const brandNoImgRes = extractEbayProductsFromText(brandLineNoImageSample);
+assert.equal(brandNoImgRes.items.length, 1);
+assert.deepEqual(brandNoImgRes.items[0], {
+  sl: 1,
+  upc: '194500123456',
+  title: "Air Jordan 1 Retro High OG Chicago Men's Size 10",
+  price: '$249.99',
+  shipping: '$14.95',
+  status: 'SUCCESS'
+});
+
 // 3. CSV & TSV export format (SL, UPC, Title, Price, Shipping Cost, Status)
 const ebayCsv = generateEbayProductsCsv(parsed.items);
 assert.ok(ebayCsv.startsWith('\uFEFFSL,UPC,Title,Price,Shipping Cost,Status'));

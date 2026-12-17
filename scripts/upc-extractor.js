@@ -33,6 +33,8 @@ const COMBINED_PRICE_SHIPPING_REGEX = new RegExp(
 );
 const COMPARISON_PRICE_REGEX = new RegExp(`^${PRICE_VALUE}\\s*[-–—]\\s*\\d+(?:\\.\\d+)?\\s*%$`, 'i');
 const OTHER_SHIPPING_STATUS_REGEX = /^(?:shipping not specified|freight|calculated shipping|see description for shipping)$/i;
+const IMAGE_ALT_SUFFIX_REGEX = /\s+Image\s+\d+\s+of\s+\d+$/i;
+const MULTILINE_METADATA_LABEL_REGEX = /^(?:Quantity|Sold|Watchers|Delivery|Shipping|Return|Returns|Brand|MPN|SKU|ISBN|EAN|ASIN|GTIN|Model|Style|Color|Size|Type|Department|Start|Edit|Updated|Ended|Category|Item\s+Number|Condition)\s*:\s*$/i;
 
 /**
  * Clean markdown images/links from a line while preserving readable text.
@@ -105,7 +107,9 @@ function isShippingLine(line) {
  */
 function isTitleAdjacentNoise(line) {
   if (!line) return true;
-  if (/^(?:Opens in a new window or tab\.?|Sponsored|New Listing|history|\[history\])$/i.test(line)) return true;
+  if (/^(?:Opens in a new window or tab\.?|Sponsored|New Listing|history|\[history\]|eBay|All Listings|Auction|Filter|Filters)$/i.test(line)) return true;
+  if (/^(?:Search results?\b|Sort\s*:)/i.test(line)) return true;
+  if (/^\d[\d,]*\+?\s+results?\b/i.test(line)) return true;
   if (/^\d+(?:\.\d+)?\s+out\s+of\s+5\s+stars\.?$/i.test(line)) return true;
   if (/^\(\d[\d,]*\)$/.test(line)) return true;
   if (/^\d[\d,]*\s+product\s+ratings?\b/i.test(line)) return true;
@@ -118,7 +122,7 @@ function isTitleAdjacentNoise(line) {
 function isCardMetadataLine(line) {
   if (!line) return true;
   if (/^(?:Product title:|Another product block:)$/i.test(line)) return true;
-  if (/^(?:Located in |Listed\s+|Quantity\s*:|Sold\s*:|Watchers\s*:|Time left\s*:|Was\s*:|Previous price\s*:|List price\s*:|Original price\s*:|Trending at\s*:)/i.test(line)) return true;
+  if (/^(?:Located in |Listed\s+|Search on\s+|Quantity\s*:|Sold\s*:|Watchers\s*:|Delivery\s*:|Return\s*:|Returns\s*:|Brand\s*:|Model\s*:|Style\s*:|Color\s*:|Size\s*:|Type\s*:|Department\s*:|Start\s*:|Edit\s*:|Updated\s*:|Ended\s*:|Category\s*:|Item\s+Number\s*:|Time left\s*:|Was\s*:|Previous price\s*:|List price\s*:|Original price\s*:|Trending at\s*:)/i.test(line)) return true;
   if (/^from\s+[A-Z]/.test(line)) return true; // e.g. "from United States"
   if (/^Was\s*:?\s*(?:(?:C\s*|US\s*|AU\s*)?[$£€¥₹]|USD|GBP|EUR|CAD|AUD)/i.test(line)) return true;
   if (/^(?:Save\s+(?:up to\s+)?\d+\s*%|Extra\s+\d+\s*%\s*off)/i.test(line)) return true;
@@ -127,12 +131,15 @@ function isCardMetadataLine(line) {
   if (/with coupon/i.test(line)) return true;
   if (COMPARISON_PRICE_REGEX.test(line)) return true; // comparison/discount price like "$117.59 - 0%"
   if (/Buy It Now/i.test(line) || isShippingLine(line)) return true;
-  if (/^(?:or Best Offer|Top Rated Plus|Top Rated Seller|Authenticity Guarantee|eBay Money Back Guarantee|Free returns|Returns accepted|Direct from brand|Benefits charity|Almost gone|Last one|Save this search|Shop on eBay|Customs services and international tracking provided|submit|Free local pickup|Local pickup)$/i.test(line)) return true;
+  if (/^(?:or Best Offer|Top Rated Plus|Top Rated Seller|Authenticity Guarantee|eBay Money Back Guarantee|Free returns|Returns accepted|Direct from brand|Benefits charity|Almost gone|Last one|Save this search|Shop on eBay|Customs services and international tracking provided|submit|Free local pickup|Local pickup|-|—|N\/A)$/i.test(line)) return true;
+  if (/^\d+\s+days?\s+returns?$/i.test(line)) return true;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(line)) return true;
+  if (/\SSubmit$/.test(line)) return true; // e.g. "ECCOSubmit", "271713Submit", "ECCO MargotSubmit"
   if (/^Only\s+\d+\s+left!?$/i.test(line)) return true;
   if (/^\d+\+?\s*(?:sold|watchers?|bids?)$/i.test(line)) return true;
   if (/^\d+[dhm](?:\s+\d+[hm])?\s+left$/i.test(line)) return true;
   if (/^\S+\s+\([\d,]+\)\s+\d+(?:\.\d+)?%$/.test(line)) return true;
-  if (/^\d+(?:\.\d+)?%\s+positive(?:\s*\([\d.,KMB]+\))?$/i.test(line)) return true;
+  if (/^(?:\S+\s+)?\d+(?:\.\d+)?%\s+positive(?:\s*\([\d.,KMB]+\))?$/i.test(line)) return true;
   return false;
 }
 
@@ -181,24 +188,80 @@ export function extractEbayProductsFromText(rawText, { removeDuplicates = true }
   const extractTitleFromPending = (lines) => {
     if (!lines.length) return 'Title Not Found';
 
-    // Prefer the last Markdown product link [Product Title](https://...) if present (ignoring images and [history])
+    // 1. Prefer the last Markdown product link [Product Title](https://...) if present (ignoring images and [history])
     for (let k = lines.length - 1; k >= 0; k--) {
       const raw = lines[k].trim();
       if (/^!\[/.test(raw)) continue;
       const mdLink = raw.match(/^\[([^\]]+)\]\(https?:\/\/[^)]+\)(?:\s*Opens in a new window or tab\.?)?$/i);
       if (mdLink && mdLink[1] && !/^history$/i.test(mdLink[1].trim())) {
-        const cleaned = cleanTitleText(mdLink[1]);
+        const cleaned = cleanTitleText(mdLink[1].replace(IMAGE_ALT_SUFFIX_REGEX, ''));
         if (cleaned) return cleaned;
       }
     }
 
-    // Otherwise take the last clean non-noise line immediately preceding Condition/Price
-    // (avoids merging page header/navigation lines into the first product's title)
-    for (let k = lines.length - 1; k >= 0; k--) {
-      const cleaned = cleanTitleText(cleanMarkdownLine(lines[k]));
-      if (cleaned && !isMetadataOrNoiseLine(cleaned)) {
-        return cleaned;
+    // 2. Partition into normal title candidates vs gallery "Image X of Y" alt-text candidates
+    const normalCandidates = [];
+    const imageAltCandidates = [];
+    for (const raw of lines) {
+      const unwrapped = cleanMarkdownLine(raw);
+      if (!unwrapped) continue;
+      if (IMAGE_ALT_SUFFIX_REGEX.test(unwrapped)) {
+        const stripped = cleanTitleText(unwrapped.replace(IMAGE_ALT_SUFFIX_REGEX, ''));
+        if (stripped && !isMetadataOrNoiseLine(stripped)) {
+          imageAltCandidates.push(stripped);
+        }
+        continue;
       }
+      const cleaned = cleanTitleText(unwrapped);
+      if (cleaned && !isMetadataOrNoiseLine(cleaned)) {
+        normalCandidates.push(cleaned);
+      }
+    }
+
+    if (normalCandidates.length > 0) {
+      const last = normalCandidates[normalCandidates.length - 1];
+      const prev = normalCandidates.length >= 2 ? normalCandidates[normalCandidates.length - 2] : null;
+      const imageAltSet = new Set(imageAltCandidates.map((s) => s.toLowerCase()));
+
+      if (prev) {
+        // Strongest signal: prev matches the gallery "Image X of Y" alt text while last is a trailing brand/subtitle line
+        if (imageAltSet.has(prev.toLowerCase()) && !imageAltSet.has(last.toLowerCase())) {
+          return prev;
+        }
+
+        // eBay listings often show a short brand line (e.g. "ECCO", "Nike", "New Balance")
+        // directly between the full product title and Condition ("Brand New").
+        const prevWords = prev.split(/\s+/).length;
+        const lastWords = last.split(/\s+/).length;
+        const isTrailingBrandLine =
+          prevWords >= 4 &&
+          prev.length >= Math.max(last.length + 10, Math.round(last.length * 1.5)) &&
+          lastWords <= 3 &&
+          last.length <= 30 &&
+          (prev.toLowerCase().includes(last.toLowerCase()) || !/\d/.test(last));
+
+        if (isTrailingBrandLine) {
+          return prev;
+        }
+      }
+
+      // If only a short brand line was captured without a standalone title, recover full title from gallery alt text
+      if (imageAltCandidates.length > 0) {
+        const latestAlt = imageAltCandidates[imageAltCandidates.length - 1];
+        if (
+          last.split(/\s+/).length <= 3 &&
+          latestAlt.length >= Math.max(last.length + 10, Math.round(last.length * 1.5)) &&
+          latestAlt.toLowerCase().includes(last.toLowerCase())
+        ) {
+          return latestAlt;
+        }
+      }
+
+      return last;
+    }
+
+    if (imageAltCandidates.length > 0) {
+      return imageAltCandidates[imageAltCandidates.length - 1];
     }
 
     return 'Title Not Found';
@@ -348,6 +411,31 @@ export function extractEbayProductsFromText(rawText, { removeDuplicates = true }
         const nextDigits = requireStandardLen ? nextLine.match(/^(\d{8,14})\b/) : nextLine.match(/^(\d+)/);
         if (nextDigits && nextDigits[1]) {
           currentBlock.upc = nextDigits[1];
+          i = j;
+        }
+        break;
+      }
+      pendingTitleLines = [];
+      continue;
+    }
+
+    // Multi-line card metadata labels (e.g. "Brand:\nECCOSubmit", "Model:\nECCO MargotSubmit", "Delivery:\nMon, Dec 21...")
+    if (MULTILINE_METADATA_LABEL_REGEX.test(line)) {
+      const isShippingLabel = /^(?:Delivery|Shipping)\s*:\s*$/i.test(line);
+      for (let j = i + 1; j < rawLines.length; j++) {
+        const nextLine = cleanMarkdownLine(rawLines[j]);
+        if (!nextLine) continue;
+        const nextIsBoundary =
+          /^UPC\s*:?\s*$/i.test(nextLine) ||
+          /(?:^|[^A-Za-z])UPC\s*:\s*\d+/i.test(nextLine) ||
+          MULTILINE_METADATA_LABEL_REGEX.test(nextLine) ||
+          CONDITION_REGEX.test(nextLine) ||
+          IMAGE_ALT_SUFFIX_REGEX.test(nextLine);
+        if (!nextIsBoundary) {
+          if (isShippingLabel && currentBlock.shipping === 'Not Available') {
+            const nextShip = extractShippingFromLine(`${line} ${nextLine}`);
+            if (nextShip) currentBlock.shipping = nextShip;
+          }
           i = j;
         }
         break;
