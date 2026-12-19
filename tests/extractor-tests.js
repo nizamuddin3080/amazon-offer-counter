@@ -152,4 +152,67 @@ const shadowAnchor = {
 };
 assert.equal(detector.findLowestPriceForOffersAnchor(shadowAnchor), '$34.50');
 
+// 7. Blank innerText with <script> error/CAPTCHA strings in textContent MUST return PENDING (never false BLOCKED/FAILED)
+const hydratingDoc = {
+  body: {
+    innerText: '',
+    textContent: 'window.__i18n = {"err":"Something went wrong","empty":"No results found","cap":"Enter the characters you see below"};'
+  },
+  location: { href: 'https://sellercentral.amazon.com/product-search/keywords/search?q=B09K1MDQYF' },
+  querySelector: () => null,
+  querySelectorAll: () => []
+};
+const hydratingRes = detector.extractOffersFromDocument(hydratingDoc);
+assert.equal(hydratingRes.status, 'PENDING');
+
+// 8. <kat-link label="12 Used & New Offers" href="..."> + Shadow-hosted <kat-label> Lowest Price
+const katPriceHost = {
+  nextElementSibling: { textContent: '$24.99' },
+  parentElement: null
+};
+const katLabelInner = {
+  textContent: 'Lowest Price',
+  parentElement: null,
+  getRootNode: () => ({ host: katPriceHost })
+};
+const katCard = {
+  ownerDocument: {
+    createTreeWalker: () => {
+      let done = false;
+      return {
+        nextNode: () => {
+          if (done) return null;
+          done = true;
+          return { nodeValue: 'Lowest Price', parentElement: katLabelInner };
+        }
+      };
+    }
+  },
+  parentElement: null
+};
+const katLinkEl = {
+  tagName: 'KAT-LINK',
+  textContent: '',
+  parentElement: katCard,
+  getAttribute(attr) {
+    if (attr === 'label') return '12 Used & New Offers';
+    if (attr === 'href') return 'https://www.amazon.com/dp/B09K1MDQYF?aod=1';
+    return null;
+  }
+};
+const katDoc = {
+  body: { innerText: 'Product info Lowest Price $24.99 12 Used & New Offers', textContent: '' },
+  location: { href: 'https://sellercentral.amazon.com/product-search/keywords/search?q=B09K1MDQYF' },
+  querySelector: () => null,
+  querySelectorAll(sel) {
+    if (sel === 'kat-link, [href]') return [katLinkEl];
+    return [];
+  }
+};
+const katRes = detector.extractOffersFromDocument(katDoc);
+assert.equal(katRes.status, 'SUCCESS');
+assert.equal(katRes.offerCount, 12);
+assert.equal(katRes.lowestPrice, '$24.99');
+assert.equal(katRes.productUrl, 'https://www.amazon.com/dp/B09K1MDQYF?aod=1');
+
 console.log('extractor-tests.js: ALL PASSED');

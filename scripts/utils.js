@@ -66,7 +66,7 @@ export function parseInputLines(rawText, { removeDuplicates = false } = {}) {
  */
 export function parseOfferCount(offersText) {
   if (!offersText || typeof offersText !== 'string') return null;
-  const match = offersText.match(/(\d[\d,]*)\s+Used\s*&\s*New\s*Offers?/i);
+  const match = offersText.match(/(\d[\d,]*)\s+(?:Used\s*(?:&|and)\s*New|New\s*(?:&|and)\s*Used)\s+Offers?/i);
   if (!match) return null;
   const num = parseInt(match[1].replace(/,/g, ''), 10);
   return Number.isNaN(num) ? null : num;

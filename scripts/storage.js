@@ -27,7 +27,7 @@ export const DEFAULT_STATE = Object.freeze({
   status: 'idle', // 'idle' | 'running' | 'paused' | 'stopped' | 'completed' | 'blocked'
   startedAt: null,
   stoppedAt: null,
-  activeTabs: Object.freeze({}), // { [tabId]: { itemId, input, statusText, startedAt, extractionStarted } }
+  activeTabs: Object.freeze({}), // { [tabId]: { itemId, input, statusText, startedAt, lastTriggeredUrl, lastTriggeredAt } }
   blockReason: ''
 });
 

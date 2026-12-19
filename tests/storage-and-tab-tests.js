@@ -135,11 +135,16 @@ const stateAfterLaunch = await storage.getProcessingState();
 const tabIds = Object.keys(stateAfterLaunch.activeTabs).map(Number);
 assert.equal(tabIds.length, 3);
 
-// Duplicate markTabExtractionStarted only claims once per tab
-const claim1 = await tabMgr.markTabExtractionStarted(tabIds[0]);
-const claim2 = await tabMgr.markTabExtractionStarted(tabIds[0]);
+// URL-aware extraction claim: dedupes rapid duplicate complete on same URL,
+// but ALWAYS allows re-triggering if Seller Central redirects to a new URL!
+const url1 = 'https://sellercentral.amazon.com/product-search/keywords/search?q=B1';
+const url2 = 'https://sellercentral.amazon.com/product-search/search?q=B1';
+const claim1 = await tabMgr.claimTabExtractionAttempt(tabIds[0], url1);
+const claim2 = await tabMgr.claimTabExtractionAttempt(tabIds[0], url1);
+const claimRedirect = await tabMgr.claimTabExtractionAttempt(tabIds[0], url2);
 assert.ok(claim1);
 assert.equal(claim2, null);
+assert.ok(claimRedirect);
 
 // Complete all 3 tabs concurrently!
 await Promise.all(
@@ -213,5 +218,35 @@ const afterRecState = await storage.getProcessingState();
 assert.equal(afterRecQueue[0].status, 'processing'); // live tab preserved
 assert.equal(afterRecQueue[1].status, 'pending'); // orphaned processing item recovered!
 assert.equal(Object.keys(afterRecState.activeTabs).length, 1); // dead tab pruned
+
+// 9. triggerTabExtraction ignores about:blank, sends message on Seller Central, and re-triggers after redirect
+const sentMessages = [];
+globalThis.chrome.tabs.sendMessage = async (tabId, payload) => {
+  sentMessages.push({ tabId, payload });
+  return { started: true };
+};
+await queueMgr.replaceQueueWithInputs('TRIG1');
+await storage.saveProcessingState({ ...storage.createDefaultState(), status: 'running' });
+await tabMgr.scheduleNextTabs();
+const trigState = await storage.getProcessingState();
+const trigTabId = Number(Object.keys(trigState.activeTabs)[0]);
+
+// about:blank must be ignored
+await tabMgr.triggerTabExtraction(trigTabId, { url: 'about:blank', status: 'complete' });
+assert.equal(sentMessages.length, 0);
+
+// First real Seller Central URL triggers extraction
+await tabMgr.triggerTabExtraction(trigTabId, {
+  url: 'https://sellercentral.amazon.com/product-search/keywords/search?q=TRIG1',
+  status: 'complete'
+});
+assert.equal(sentMessages.length, 1);
+
+// Redirect to new Seller Central URL re-triggers extraction
+await tabMgr.triggerTabExtraction(trigTabId, {
+  url: 'https://sellercentral.amazon.com/product-search/search?q=TRIG1',
+  status: 'complete'
+});
+assert.equal(sentMessages.length, 2);
 
 console.log('storage-and-tab-tests.js: ALL PASSED');

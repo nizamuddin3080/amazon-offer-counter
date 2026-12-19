@@ -315,6 +315,7 @@ document.getElementById('btnExportFailed').addEventListener('click', async () =>
 });
 
 document.getElementById('btnCopyAll').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
   const queue = await getQueue();
   if (!queue.length) return;
   const text = queue
@@ -325,10 +326,11 @@ document.getElementById('btnCopyAll').addEventListener('click', async (e) => {
     )
     .join('\n');
   await navigator.clipboard.writeText(text);
-  flashButton(e.currentTarget);
+  flashButton(btn);
 });
 
 document.getElementById('btnCopySelected').addEventListener('click', async (e) => {
+  const btn = e.currentTarget;
   const queue = await getQueue();
   const sel = queue.filter((i) => selectedIds.has(i.id));
   if (!sel.length) return;
@@ -340,7 +342,7 @@ document.getElementById('btnCopySelected').addEventListener('click', async (e) =
     )
     .join('\n');
   await navigator.clipboard.writeText(text);
-  flashButton(e.currentTarget);
+  flashButton(btn);
 });
 
 document.getElementById('btnClearLogs').addEventListener('click', () => {

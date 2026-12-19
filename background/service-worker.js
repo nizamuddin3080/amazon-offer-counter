@@ -18,27 +18,14 @@ import {
 } from './queue-manager.js';
 import {
   scheduleNextTabs,
+  triggerTabExtraction,
   handleTabExtractionResult,
   handleTabTimeout,
   handleManagedTabRemoved,
   updateActiveTabStatus,
-  markTabExtractionStarted,
   closeAllManagedTabs
 } from './tab-manager.js';
 import { recoverInterruptedSession } from './recovery.js';
-
-const SELLER_CENTRAL_ORIGIN = 'https://sellercentral.amazon.com/';
-
-function classifyBlockedUrl(url) {
-  const lower = String(url || '').toLowerCase();
-  if (lower.includes('/ap/signin') || lower.includes('/ap/mfa') || lower.includes('/signin')) {
-    return 'Amazon Login Required';
-  }
-  if (lower.includes('/errors/validatecaptcha')) {
-    return 'CAPTCHA Detected';
-  }
-  return null;
-}
 
 // Recover on service worker startup or extension install/update
 chrome.runtime.onStartup.addListener(() => {
@@ -52,59 +39,7 @@ chrome.runtime.onInstalled.addListener(() => {
 // Listen for tab load completion on managed tabs
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (changeInfo.status !== 'complete') return;
-
-  const tabInfo = await markTabExtractionStarted(tabId);
-  if (!tabInfo) return;
-
-  const url = tab?.url || '';
-  const blockedReason = classifyBlockedUrl(url);
-  if (blockedReason) {
-    await handleTabExtractionResult(tabId, {
-      status: 'BLOCKED',
-      error: blockedReason,
-      permanent: true
-    });
-    return;
-  }
-
-  await appendLog({ level: 'info', input: tabInfo.input, message: `Page loaded on Tab #${tabId}. Starting extraction.` });
-
-  const settings = await getSettings();
-  const payload = {
-    type: 'AOC_EXTRACT_OFFERS',
-    input: tabInfo.input,
-    itemId: tabInfo.itemId,
-    timeoutMs: Math.max(5000, (settings.pageLoadTimeoutSec || 30) * 1000 - 2000)
-  };
-
-  try {
-    await chrome.tabs.sendMessage(tabId, payload);
-  } catch (err) {
-    // Fallback: if on Seller Central and content script wasn't injected yet, inject once and retry
-    if (url.startsWith(SELLER_CENTRAL_ORIGIN) && chrome.scripting?.executeScript) {
-      try {
-        await chrome.scripting.executeScript({
-          target: { tabId },
-          files: ['content/page-detector.js', 'content/amazon-extractor.js']
-        });
-        await chrome.tabs.sendMessage(tabId, payload);
-        return;
-      } catch (retryErr) {
-        await handleTabExtractionResult(tabId, {
-          status: 'FAILED',
-          error: `Content script unreachable: ${retryErr?.message || 'Page error'}`,
-          permanent: false
-        });
-        return;
-      }
-    }
-
-    await handleTabExtractionResult(tabId, {
-      status: 'FAILED',
-      error: `Content script unreachable: ${err?.message || 'Page error'}`,
-      permanent: false
-    });
-  }
+  await triggerTabExtraction(tabId, tab);
 });
 
 // Listen for unexpected tab closures

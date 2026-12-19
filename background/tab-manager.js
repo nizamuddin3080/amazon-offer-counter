@@ -86,6 +86,121 @@ export async function scheduleNextTabs() {
   }
 }
 
+const SELLER_CENTRAL_ORIGIN = 'https://sellercentral.amazon.com/';
+
+function classifyBlockedUrl(url) {
+  const raw = String(url || '').toLowerCase();
+  let pathname = raw;
+  try {
+    if (raw.startsWith('http://') || raw.startsWith('https://')) {
+      pathname = new URL(raw).pathname.toLowerCase();
+    }
+  } catch {
+    // Keep raw fallback
+  }
+  if (pathname.includes('/ap/signin') || pathname.includes('/ap/mfa') || pathname.includes('/signin')) {
+    return 'Amazon Login Required';
+  }
+  if (pathname.includes('/errors/validatecaptcha')) {
+    return 'CAPTCHA Detected';
+  }
+  return null;
+}
+
+/**
+ * Trigger content-script extraction for a managed tab once it finishes loading a real URL.
+ * Safe against redirects (re-triggers when URL changes) and rapid duplicate `complete` events.
+ */
+export async function triggerTabExtraction(tabId, tab) {
+  const url = tab?.url || '';
+  if (!url || url === 'about:blank' || url.startsWith('chrome://') || url.startsWith('edge://')) {
+    return;
+  }
+
+  const tabInfo = await claimTabExtractionAttempt(tabId, url);
+  if (!tabInfo) return;
+
+  const blockedReason = classifyBlockedUrl(url);
+  if (blockedReason) {
+    await handleTabExtractionResult(tabId, {
+      status: 'BLOCKED',
+      error: blockedReason,
+      permanent: true
+    });
+    return;
+  }
+
+  await appendLog({ level: 'info', input: tabInfo.input, message: `Page loaded on Tab #${tabId}. Starting extraction.` });
+
+  const settings = await getSettings();
+  const payload = {
+    type: 'AOC_EXTRACT_OFFERS',
+    input: tabInfo.input,
+    itemId: tabInfo.itemId,
+    timeoutMs: Math.max(5000, (settings.pageLoadTimeoutSec || 30) * 1000 - 2000)
+  };
+
+  try {
+    await chrome.tabs.sendMessage(tabId, payload);
+  } catch (err) {
+    // Fallback: if on Seller Central and content script wasn't injected yet, inject once and retry
+    if (url.startsWith(SELLER_CENTRAL_ORIGIN) && chrome.scripting?.executeScript) {
+      try {
+        await chrome.scripting.executeScript({
+          target: { tabId },
+          files: ['content/page-detector.js', 'content/amazon-extractor.js']
+        });
+        await chrome.tabs.sendMessage(tabId, payload);
+        return;
+      } catch (retryErr) {
+        await handleUnreachableTab(tabId, url, retryErr);
+        return;
+      }
+    }
+
+    await handleUnreachableTab(tabId, url, err);
+  }
+}
+
+async function handleUnreachableTab(tabId, attemptedUrl, err) {
+  // Check if tab redirected while sendMessage was failing (e.g., SSO bounce)
+  try {
+    if (chrome.tabs?.get) {
+      const freshTab = await chrome.tabs.get(tabId);
+      const freshUrl = freshTab?.url || '';
+      const freshBlocked = classifyBlockedUrl(freshUrl);
+      if (freshBlocked) {
+        await handleTabExtractionResult(tabId, {
+          status: 'BLOCKED',
+          error: freshBlocked,
+          permanent: true
+        });
+        return;
+      }
+      if (freshUrl && freshUrl !== attemptedUrl) {
+        // Tab navigated to a new URL; let the next onUpdated (or immediate trigger if already complete) handle it
+        if (freshTab.status === 'complete') {
+          await triggerTabExtraction(tabId, freshTab);
+        }
+        return;
+      }
+      if (freshTab?.status === 'loading') {
+        // Tab is actively reloading/redirecting; wait for the next complete event
+        return;
+      }
+    }
+  } catch {
+    // Tab may have been closed; handleManagedTabRemoved covers it
+    return;
+  }
+
+  await handleTabExtractionResult(tabId, {
+    status: 'FAILED',
+    error: `Content script unreachable: ${err?.message || 'Page error'}`,
+    permanent: false
+  });
+}
+
 /**
  * Open a single managed tab for an already-claimed queue item.
  */
@@ -105,7 +220,8 @@ async function launchTabForItem(item, settings) {
         input: item.input,
         statusText: 'Loading Seller Central page...',
         startedAt: Date.now(),
-        extractionStarted: false
+        lastTriggeredUrl: '',
+        lastTriggeredAt: 0
       };
       return { state, result: true };
     });
@@ -122,6 +238,18 @@ async function launchTabForItem(item, settings) {
     await chrome.alarms.create(`${ALARM_PREFIX}${tab.id}`, { delayInMinutes: timeoutMinutes });
 
     await appendLog({ level: 'info', input: item.input, message: `Tab #${tab.id} created.` });
+
+    // If the tab already finished loading before activeTabs[tab.id] was persisted, trigger immediately
+    if (chrome.tabs?.get) {
+      try {
+        const freshTab = await chrome.tabs.get(tab.id);
+        if (freshTab && freshTab.status === 'complete') {
+          await triggerTabExtraction(tab.id, freshTab);
+        }
+      } catch {
+        // Ignore if tab closed immediately
+      }
+    }
   } catch (err) {
     await updateQueueItem(item.id, {
       status: 'failed',
@@ -152,18 +280,24 @@ export async function updateActiveTabStatus(tabId, statusText) {
 }
 
 /**
- * Atomically claim extraction startup for a managed tab so repeated tabs.onUpdated
- * events on the same tab do not launch duplicate content-script extractions.
+ * Atomically record an extraction trigger for a managed tab & URL.
+ * Deduplicates rapid duplicate `complete` events for the exact same URL within 1.5s,
+ * while always allowing re-triggering if Seller Central redirects to a new URL.
  */
-export async function markTabExtractionStarted(tabId) {
+export async function claimTabExtractionAttempt(tabId, url) {
+  const now = Date.now();
   return mutateProcessingState((state) => {
     const tabInfo = state.activeTabs[tabId];
-    if (!tabInfo || tabInfo.extractionStarted) {
+    if (!tabInfo) {
+      return { save: false, result: null };
+    }
+    if (tabInfo.lastTriggeredUrl === url && now - (tabInfo.lastTriggeredAt || 0) < 1500) {
       return { save: false, result: null };
     }
     const updatedInfo = {
       ...tabInfo,
-      extractionStarted: true,
+      lastTriggeredUrl: url,
+      lastTriggeredAt: now,
       statusText: 'Extracting offers...'
     };
     state.activeTabs[tabId] = updatedInfo;
