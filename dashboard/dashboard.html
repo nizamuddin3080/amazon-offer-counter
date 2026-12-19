@@ -26,6 +26,7 @@
         <button class="nav-item" data-section="settings">Settings</button>
         <button class="nav-item" data-section="logs">Activity Log</button>
         <button class="nav-item" data-section="upc-extractor">EBAY PRODUCT DATA EXTRACTOR</button>
+        <button class="nav-item" data-section="profit-calculator">Profit Calculator</button>
       </nav>
 
       <div class="sidebar-footer">
@@ -355,11 +356,114 @@
             </div>
           </div>
         </section>
+
+        <!-- H. PROFIT CALCULATOR (EBAY VS AMAZON, OFFLINE) -->
+        <section id="sec-profit-calculator" class="section">
+          <div class="two-col">
+            <div class="card">
+              <div class="card-header">
+                <h3>Paste eBay Extracted Data</h3>
+                <button id="pcBtnClearEbay" class="btn btn-outline btn-sm">Clear eBay Input</button>
+              </div>
+              <p class="help-text">Paste complete output copied from the eBay Extractor (TSV, CSV, or table containing UPC, Price, and Shipping).</p>
+              <textarea id="pcEbayInput" class="bulk-textarea" placeholder="UPC&#9;Title&#9;Price&#9;Shipping Cost&#10;123456&#9;Sample Product&#9;$65.00&#9;$5.00&#10;789012&#9;Another Product&#9;$80.00&#9;Free"></textarea>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Paste Amazon Extracted Data</h3>
+                <button id="pcBtnClearAmazon" class="btn btn-outline btn-sm">Clear Amazon Input</button>
+              </div>
+              <p class="help-text">Paste complete output copied from Amazon Results (uses only UPC and Amazon Lowest Price; ignores offer counts).</p>
+              <textarea id="pcAmazonInput" class="bulk-textarea" placeholder="UPC&#9;Lowest Price&#10;123456&#9;$100.00&#10;789012&#9;$120.00&#10;456789&#9;--"></textarea>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="pc-controls-bar">
+              <label class="pc-gap-control" for="pcMinPriceGap">
+                <span>Minimum Price Gap ($)</span>
+                <input type="number" id="pcMinPriceGap" class="input-field sm" min="0" step="0.50" value="10">
+              </label>
+              <span class="help-text pc-formula-note">
+                Current Profit = Amazon Price − 15% Fee − eBay Price − Shipping &nbsp;|&nbsp; Target Price = Amazon Price − Gap (15% Fee stays on original Amazon Price)
+              </span>
+              <div class="btn-group">
+                <button id="pcBtnCalculate" class="btn btn-primary">Calculate / Recalculate</button>
+                <button id="pcBtnClearResults" class="btn btn-danger">Clear Results</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="cards-grid">
+            <div class="card stat-card"><span class="card-label">Total eBay Records</span><span id="pcStatEbayTotal" class="card-val">0</span></div>
+            <div class="card stat-card"><span class="card-label">Total Amazon Records</span><span id="pcStatAmazonTotal" class="card-val">0</span></div>
+            <div class="card stat-card"><span class="card-label">Matched UPCs</span><span id="pcStatMatched" class="card-val text-accent">0</span></div>
+            <div class="card stat-card"><span class="card-label">Unmatched UPCs</span><span id="pcStatUnmatched" class="card-val">0</span></div>
+            <div class="card stat-card"><span class="card-label">Profitable Products</span><span id="pcStatProfitable" class="card-val text-success">0</span></div>
+            <div class="card stat-card"><span class="card-label">Loss-Making Products</span><span id="pcStatLoss" class="card-val text-danger">0</span></div>
+            <div class="card stat-card"><span class="card-label">Total Current Profit</span><span id="pcStatTotalProfit" class="card-val">$0.00</span></div>
+          </div>
+
+          <div id="pcNoticeBar" class="pc-notice-bar hidden"></div>
+
+          <div class="card">
+            <div class="results-toolbar">
+              <div class="toolbar-left">
+                <input type="text" id="pcSearch" class="input-field" placeholder="Search UPC or status...">
+                <select id="pcFilter" class="input-field">
+                  <option value="all">All Results</option>
+                  <option value="profitable">Profitable (&gt; $0)</option>
+                  <option value="loss">Loss-Making (&lt; $0)</option>
+                  <option value="breakeven">Break-Even ($0.00)</option>
+                  <option value="matched">Matched Only</option>
+                  <option value="unmatched">Not Matched</option>
+                  <option value="incomplete">Incomplete</option>
+                  <option value="duplicate">Duplicate UPCs</option>
+                </select>
+                <select id="pcSort" class="input-field">
+                  <option value="current_profit_desc">Highest Current Profit</option>
+                  <option value="current_profit_asc">Lowest Current Profit</option>
+                  <option value="target_profit_desc">Highest Target Profit</option>
+                  <option value="target_profit_asc">Lowest Target Profit</option>
+                  <option value="upc_asc">UPC Ascending</option>
+                  <option value="upc_desc">UPC Descending</option>
+                  <option value="original">Original Order</option>
+                </select>
+              </div>
+              <div class="toolbar-right btn-group">
+                <button id="pcBtnCopyAll" class="btn btn-outline btn-sm">Copy All Results</button>
+                <button id="pcBtnExportCsv" class="btn btn-primary btn-sm">Export CSV</button>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>UPC</th>
+                    <th>eBay Price</th>
+                    <th>Shipping</th>
+                    <th>eBay Total</th>
+                    <th>Amazon Lowest Price</th>
+                    <th>Amazon 15% Fee</th>
+                    <th>Current Profit</th>
+                    <th>Target Price</th>
+                    <th>Target Profit</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="pcResultsBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
       </main>
     </div>
   </div>
 
   <script type="module" src="dashboard.js"></script>
   <script type="module" src="upc-extractor-ui.js"></script>
+  <script type="module" src="profit-calculator-ui.js"></script>
 </body>
 </html>

@@ -399,3 +399,55 @@ body {
 .status-failed { background: rgba(239, 68, 68, 0.15); color: var(--danger); }
 .status-pending { background: rgba(148, 163, 184, 0.15); color: var(--muted); }
 .status-processing { background: rgba(255, 153, 0, 0.15); color: var(--accent); }
+
+/* Profit Calculator (scoped styles reusing existing theme variables) */
+.pc-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.pc-gap-control {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pc-formula-note {
+  margin-bottom: 0;
+  flex: 1;
+  min-width: 240px;
+}
+
+.pc-notice-bar {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.pc-profit-pos {
+  color: var(--success);
+  font-weight: 700;
+}
+
+.pc-profit-neg {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.pc-profit-zero {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.pc-muted {
+  color: var(--muted);
+}
